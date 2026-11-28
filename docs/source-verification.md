@@ -6,6 +6,9 @@ The input is Kaggle's arXiv metadata snapshot, version 313, released on 2026-11-
 
 | Property | Value |
 | --- | --- |
+| Git LFS archive | `data/archive.zip` |
+| Archive bytes | 1,898,951,069 |
+| Archive SHA-256 | `f4e26730c2405cf748680ae1e2a50cc6e5c67d321e52b679dc3130865e202590` |
 | Filename | `arxiv-metadata-oai-snapshot.json` |
 | Format | JSON Lines, one object per line |
 | Uncompressed bytes | 5,727,486,423 |

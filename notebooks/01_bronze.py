@@ -1,12 +1,14 @@
 # Databricks notebook source
 # MAGIC %md
 # MAGIC # Load arXiv v313 into Bronze
-# MAGIC Run the first Python cell on Serverless, enter the same project catalog as
-# MAGIC in `00_setup.py`, then run the remaining cells after uploading the three parts.
+# MAGIC Run the first Python cell on Serverless and enter the catalog used in
+# MAGIC `00_setup.py`. Upload `data/archive.zip` before running the remaining cells.
 
 # COMMAND ----------
 
-from pyspark.sql import functions as F
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 dbutils.widgets.text("catalog", "", "Project catalog")
 
@@ -17,23 +19,13 @@ if not catalog or "/" in catalog or catalog.lower() == "hive_metastore":
     raise ValueError("Set Project catalog to the catalog used in 00_setup.py.")
 
 catalog_sql = "`" + catalog.replace("`", "``") + "`"
-upload_path = f"/Volumes/{catalog}/bronze/raw_files/arxiv/v313"
+archive_path = Path(f"/Volumes/{catalog}/bronze/raw_files/arxiv/v313/archive.zip")
 target_table = f"{catalog_sql}.bronze.raw_arxiv_papers_v313"
+if archive_path.stat().st_size != 1_898_951_069:
+    raise ValueError(f"The upload at {archive_path} does not match the v313 archive size.")
+
+article_file = "arxiv-metadata-oai-snapshot.json"
 expected_records = 3_261_651
-part_sizes = {
-    "part-01.jsonl": 1_999_999_943,
-    "part-02.jsonl": 1_999_997_732,
-    "part-03.jsonl": 1_727_488_748,
-}
-uploaded_parts = {file.name: file for file in dbutils.fs.ls(upload_path)}
-for name, expected_size in part_sizes.items():
-    if name not in uploaded_parts or uploaded_parts[name].size != expected_size:
-        raise ValueError(f"Upload {name} ({expected_size:,} bytes) to {upload_path}.")
-
-files = [uploaded_parts[name].path for name in part_sizes]
-
-# COMMAND ----------
-
 source_schema = """
     id STRING,
     submitter STRING,
@@ -51,28 +43,66 @@ source_schema = """
     authors_parsed ARRAY<ARRAY<STRING>>
 """
 
-bronze = (
-    spark.read.schema(source_schema)
-    .option("mode", "FAILFAST")
-    .option("multiLine", "false")
-    .json(files)
-    .select("*", F.col("_metadata.file_path").alias("_source_file"))
-    .withColumn("_dataset_version", F.lit(313))
-    .withColumn("_ingested_at", F.current_timestamp())
-)
-bronze.printSchema()
-bronze.select("id", "title", "categories").show(3, truncate=80)
+# COMMAND ----------
+
+# Stage the original JSON Lines bytes for the duration of this load. Reading the
+# full ZIP member verifies its CRC. The archive stays in the raw volume.
+with ZipFile(archive_path) as archive, TemporaryDirectory(
+    prefix="bronze-", dir=archive_path.parent
+) as staging:
+    if archive.namelist() != [article_file]:
+        raise ValueError("Expected one arXiv JSON Lines member in the ZIP archive.")
+    member = archive.getinfo(article_file)
+    if (member.file_size, member.CRC) != (5_727_486_423, 0xEE97B98A):
+        raise ValueError("The archive member does not match the verified v313 snapshot.")
+
+    staged_file = Path(staging) / article_file
+    lines = 0
+    with archive.open(member) as source, staged_file.open("wb") as destination:
+        for block in iter(lambda: source.read(8 * 1024 * 1024), b""):
+            destination.write(block)
+            lines += block.count(b"\n")
+    if lines != expected_records or staged_file.stat().st_size != member.file_size:
+        raise ValueError(f"Expected {expected_records:,} JSON lines, found {lines:,}.")
+
+    bronze = spark.sql(
+        """
+        SELECT *,
+               :archive_path AS _source_file,
+               313 AS _dataset_version,
+               current_timestamp() AS _ingested_at
+        FROM read_files(
+            :file_path,
+            format => 'json',
+            schema => :source_schema,
+            multiLine => false,
+            mode => 'FAILFAST',
+            schemaEvolutionMode => 'none'
+        )
+        """,
+        args={
+            "archive_path": str(archive_path),
+            "file_path": str(staged_file),
+            "source_schema": source_schema,
+        },
+    )
+
+    bronze.createOrReplaceTempView("arxiv_v313_input")
+    try:
+        spark.sql(f"""
+            CREATE OR REPLACE TABLE {target_table}
+            USING DELTA AS SELECT * FROM arxiv_v313_input
+        """).show()
+    finally:
+        spark.catalog.dropTempView("arxiv_v313_input")
 
 # COMMAND ----------
 
-source_rows = bronze.count()
-if source_rows != expected_records:
-    raise ValueError(f"Expected {expected_records:,} source records, found {source_rows:,}.")
-
-bronze.write.format("delta").mode("overwrite").saveAsTable(target_table)
-
-stored_rows = spark.table(target_table).count()
+stored = spark.table(target_table)
+stored_rows = stored.count()
 if stored_rows != expected_records:
     raise ValueError(f"Expected {expected_records:,} records, found {stored_rows:,} in {target_table}.")
 
 print(f"Verified {stored_rows:,} records in {target_table}")
+stored.printSchema()
+stored.select("id", "title", "categories").show(5, truncate=80)

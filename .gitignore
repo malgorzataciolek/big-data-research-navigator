@@ -1,11 +1,12 @@
 # Local data and course materials
-/data/
+/data/*
 arxiv-metadata-oai-snapshot.json
 course_materials/
 *.csv
 *.tsv
 *.parquet
 *.zip
+!/data/archive.zip
 \#1 Big Data Analytics.pdf
 \#2 Big Data Analytics - Ingestion.pdf
 \#3 Big Data Analytics - Transformation part 1.pdf

@@ -25,4 +25,4 @@ spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog_sql}.bronze.raw_files").show()
 
 upload_path = f"/Volumes/{catalog}/bronze/raw_files/arxiv/v313"
 dbutils.fs.mkdirs(upload_path)
-print(f"Upload the three local JSON Lines parts to {upload_path}")
+print(f"Upload data/archive.zip to {upload_path}/archive.zip")
