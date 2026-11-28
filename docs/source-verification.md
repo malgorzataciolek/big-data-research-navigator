@@ -1,25 +1,24 @@
 # Source verification
 
-The input is [Research Papers Dataset](https://www.kaggle.com/datasets/nechbamohammed/research-papers-dataset), Kaggle version 1. The Kaggle description attributes the data to AMiner's DBLP Citation Network V10 and reports the license as `Unknown`. The counts on this page describe the Kaggle CSV.
+The input is Kaggle's arXiv metadata snapshot, version 313, released on 2026-11-21. Its metadata license is CC0. [Kaggle dataset](https://www.kaggle.com/datasets/Cornell-University/arxiv) · [arXiv metadata license](https://info.arxiv.org/help/license/index.html#metadata-license)
 
 ## File identity
 
 | Property | Value |
 | --- | --- |
-| Filename | `dblp-v10.csv` |
-| Uncompressed bytes | 1,375,586,804 |
-| CSV records | 1,000,000, excluding the header |
-| Publication years | 1937–2017 |
-| Encoding | UTF-8 without BOM |
-| CRC32 | `40aca8fe`, matching the Kaggle ZIP member |
-| SHA-256 | `60BB7236591ABA3ADAC83F51EF09E15D733D5982C7F1839F3506C8832F1D3289` |
+| Filename | `arxiv-metadata-oai-snapshot.json` |
+| Format | JSON Lines, one object per line |
+| Uncompressed bytes | 5,727,486,423 |
+| JSON records | 3,261,651 |
+| CRC32 | `ee97b98a`, matching the Kaggle ZIP member |
+| Latest first submission | 2026-11-19 |
+| Latest metadata update | 2026-11-20 |
 
-The full file was scanned locally using a streaming CSV parser. Every record had the same eight fields, ordered as `abstract`, `authors`, `n_citation`, `references`, `title`, `venue`, `year`, `id`.
+The local stream scan parsed every line as a JSON object. The source has 14 fields. The Bronze schema is defined in `01_bronze.py`, with nested arrays for `authors_parsed` and `versions`.
 
-## Findings that affect ingestion
+## Findings that affect Silver
 
-- There are 35 abstracts with embedded line breaks. Enable multiline CSV parsing and verify embedded quotes and column alignment on a sample before loading the snapshot. A single multiline CSV limits parallelism at the source scan, so measure this stage separately from operations on Delta.
-- `authors` and `references` contain string representations of lists. Most use Python literal syntax. There are 388 author lists that also parse as JSON. Keep the text in Bronze and validate the parsing rules before building the Silver relations.
-- `references` is blank in 124,417 rows and explicitly `[]` in 56,395 rows. Preserve the distinction through parsing. The two blank `authors` fields and the 172,467 blank abstracts are also source observations.
-- `id` and `title` are populated in every row. ID uniqueness is a separate profiling check. `venue` is blank in 177,755 rows.
-- `year` and `n_citation` parse as integers in every row. The source citation count ranges from 0 to 42,508 and measures citations received. The reference list describes publications cited by the paper.
+- Every record has a first version date. Use the `v1` date to measure submission trends and retain `update_date` for metadata provenance. The 2026 count of 338,771 covers first submissions through November 19.
+- Every record contains an ID, title, abstract, parsed authors and category text. Check ID uniqueness and category codes in the Spark profiling stage.
+- The nested author lists contain 15,563,712 author positions. Splitting the space-delimited categories yields 5,662,455 raw paper/category assignments. These are source counts before Silver validation.
+- `journal-ref` is populated in 976,908 records and in 22,208 of the 2026 first submissions. Citation counts and references require a separate source.

@@ -1,5 +1,6 @@
 # Local data and course materials
 /data/
+arxiv-metadata-oai-snapshot.json
 course_materials/
 *.csv
 *.tsv
