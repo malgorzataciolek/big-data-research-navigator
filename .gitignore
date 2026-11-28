@@ -1,0 +1,31 @@
+# Local data and course materials
+/data/*
+arxiv-metadata-oai-snapshot.json
+course_materials/
+*.csv
+*.tsv
+*.parquet
+*.zip
+!/data/archive.zip
+\#1 Big Data Analytics.pdf
+\#2 Big Data Analytics - Ingestion.pdf
+\#3 Big Data Analytics - Transformation part 1.pdf
+\#3. Human MapReduce.xlsx
+\#4 Big Data Analytics - Transformation part 2 & Consumption.pptx.pdf
+Class 4 - Spark, silver and gold (1).ipynb
+
+# Credentials
+.env
+.env.*
+kaggle.json
+.kaggle/
+.databrickscfg
+*service-account*.json
+application_default_credentials.json
+secrets/
+credentials/
+
+# Local Python and notebook state
+.venv/
+__pycache__/
+.ipynb_checkpoints/
