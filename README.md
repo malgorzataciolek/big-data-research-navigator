@@ -11,7 +11,7 @@ Kaggle arXiv v313 ZIP -> Unity Catalog Volume -> JSON Lines -> Bronze Delta -> p
 `data/archive.zip` is the original Kaggle download. Git LFS tracks the 1.90 GB archive. The Bronze notebook streams its single JSON Lines member into a temporary directory in the Volume, validates the CRC and record count, and uses Spark SQL `read_files` and `CREATE OR REPLACE TABLE` to load it. The extracted file is removed after the load. The ZIP stays in the Volume.
 
 - **Bronze** preserves the source fields and adds the load time, path and Kaggle version. The versioned Delta table is overwritten on each successful run so it contains a single copy of the snapshot.
-- **Silver** applies the rules established during profiling. The planned tables are `papers` (one row per paper), `paper_authors` (one row per author position), and `paper_categories` (one row per paper and category).
+- **Silver** applies the rules established during profiling. The notebook prepares `papers` (one row per paper), `paper_authors` (one row per author position), and `paper_categories` (one row per paper and category). See the [Silver handover](docs/silver-handover.md) for keys, columns and a text-mining query.
 
 The source version, file checksum, schema and profiling results are recorded in the [source verification notes](docs/source-verification.md).
 
@@ -24,7 +24,7 @@ The `.py` files in `notebooks/` use the Databricks source notebook format. Open 
 | `00_setup.py` | Find the project catalog, create schemas and prepare the upload directory. | Ready for a workspace run |
 | `01_bronze.py` | Verify and extract the ZIP, then load the JSON Lines snapshot with Spark SQL. | Ready for a workspace run |
 | `02_profile.py` | Measure missing values, distinct IDs, first submission dates and author/category coverage. | Ready for a workspace run |
-| `03_silver_and_quality.py` | Build the typed Silver tables and validate their keys, counts and relationships. | Planned |
+| `03_silver_and_quality.py` | Build the typed Silver tables and validate their keys, counts and relationships. | Ready for a workspace run |
 | `04_benchmarks.py` | Compare equivalent JSON Lines and Delta operations and measure joins at several input sizes. | Planned |
 
 ## Run on Databricks Free Edition
@@ -46,6 +46,7 @@ The `.py` files in `notebooks/` use the Databricks source notebook format. Open 
 
 5. In `01_bronze.py`, set **Project catalog** to the same catalog and run the load. The saved table `<catalog>.bronze.raw_arxiv_papers_v313` should contain **3,261,651** records.
 6. Run `02_profile.py` with the same catalog. Use its aggregates to define the Silver cleaning and validation rules.
+7. Import and run `03_silver_and_quality.py` on Serverless with the same **Project catalog**. The first code cell creates the widget. After setting it, run the remaining cells in order and check for `Silver quality checks passed` before handing off the tables.
 
 Work in a shared workspace when possible. One teammate can upload and ingest the snapshot, and the teammate responsible for Gold can read the team's Silver tables once access is configured. With separate Free Edition workspaces, each teammate can run the same notebooks with their own catalog and the original ZIP.
 
