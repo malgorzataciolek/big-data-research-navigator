@@ -22,6 +22,6 @@ The local stream scan parsed every line as a JSON object. The source has 14 fiel
 ## Findings that affect Silver
 
 - Every record has a first version date. Use the `v1` date to measure submission trends and retain `update_date` for metadata provenance. The 2026 count of 338,771 covers first submissions through November 19.
-- Every record contains an ID, title, abstract, parsed authors and category text. Check ID uniqueness and category codes in the Spark profiling stage.
-- The nested author lists contain 15,563,712 author positions. Splitting the space-delimited categories yields 5,662,455 raw paper/category assignments. These are source counts before Silver validation.
+- The Spark profile found 3,261,651 distinct and populated IDs and complete titles, abstracts, parsed author lists and category text.
+- The nested author lists contain 15,563,712 author positions. Splitting the space-delimited categories yields 5,662,455 paper/category assignments. The Silver run retained all of them and verified their keys and links to papers.
 - `journal-ref` is populated in 976,908 records and in 22,208 of the 2026 first submissions. Citation counts and references require a separate source.
