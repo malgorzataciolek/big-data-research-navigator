@@ -4,7 +4,7 @@ Run `notebooks/03_silver_and_quality.py` on Databricks Serverless, using the sam
 
 ## `silver.papers`
 
-One row per arXiv paper. The logical key is `paper_id`. Expect 3,261,651 rows.
+One row per arXiv paper. The logical key is `paper_id`. The verified table has 3,261,651 rows.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
@@ -21,20 +21,24 @@ One row per arXiv paper. The logical key is `paper_id`. Expect 3,261,651 rows.
 
 ## `silver.paper_authors`
 
-One row per position in the source authors list. The logical key is `(paper_id, author_position)`. Expect 15,563,712 rows. Join to `papers` by `paper_id`.
+One row per position in the source authors list. The logical key is `(paper_id, author_position)`. The verified table has 15,563,712 rows. Join to `papers` by `paper_id`.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `paper_id` | STRING | ID of the paper. |
 | `author_position` | INT | Source list position, starting at 1. |
 | `family_name`, `given_name`, `suffix` | STRING | First three source components, trimmed. Blank and absent components become `NULL`. |
-| `source_author_parts` | ARRAY&lt;STRING&gt; | Original parsed components, including any additional components. |
+| `source_author_parts` | `ARRAY<STRING>` | Original parsed components, including any additional components. |
 
 Names can be shared by different people. This table models authorship positions using the source lists.
 
 ## `silver.paper_categories`
 
-One row per distinct `(paper_id, category_code)`, which is the logical key. `paper_id` and `category_code` are strings. The source has 5,662,455 assignments before removing repeats within papers. The notebook reports the exact saved count. Join to `papers` by `paper_id`.
+One row per distinct `(paper_id, category_code)`, which is the logical key. Both columns are strings. The verified table has 5,662,455 rows, matching the count of source assignments. Join to `papers` by `paper_id`.
+
+## Parquet copies
+
+The downloaded export contains three table directories, with 11 Parquet files for `papers`, four for `paper_authors` and four for `paper_categories`. The local check confirmed matching schemas and counts, unique keys and complete article relationships. Read a table by passing its whole directory to `spark.read.parquet(...)`.
 
 ## Text mining example
 
