@@ -21,6 +21,7 @@ if not catalog or "/" in catalog or catalog.lower() == "hive_metastore":
 catalog_sql = "`" + catalog.replace("`", "``") + "`"
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog_sql}.bronze").show()
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog_sql}.silver").show()
+spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog_sql}.gold").show()
 spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog_sql}.bronze.raw_files").show()
 
 upload_path = f"/Volumes/{catalog}/bronze/raw_files/arxiv/v313"
