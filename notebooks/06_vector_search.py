@@ -11,8 +11,7 @@
 
 # COMMAND ----------
 
-# MAGIC %pip install databricks-vectorsearch==0.40
-# MAGIC dbutils.library.restartPython()
+%pip install databricks-vectorsearch==0.40
 
 # COMMAND ----------
 
@@ -20,6 +19,21 @@ dbutils.widgets.text("catalog", "", "Project catalog")
 dbutils.widgets.text("endpoint", "research-navigator", "Vector Search endpoint")
 
 # COMMAND ----------
+
+import datetime
+import os
+
+import databricks
+import importlib.metadata
+
+# The runtime resolves the databricks package from its own directory, which
+# hides the pip-installed databricks.vector_search submodule. Register it.
+databricks.__path__.append(
+    os.path.join(
+        str(importlib.metadata.distribution("databricks-vectorsearch").locate_file("")),
+        "databricks",
+    )
+)
 
 from databricks.vector_search.client import VectorSearchClient
 from pyspark.sql import functions as F
@@ -55,7 +69,7 @@ authors_text = F.concat(
 
 vector_source = (
     embeddings.select("paper_id", "embedding_text_hash", "embedding")
-    .join(documents, "paper_id")
+    .join(documents.drop("embedding_text_hash"), "paper_id")
     .withColumn("categories_text", F.array_join("category_full_names", "; "))
     .withColumn("authors_text", authors_text)
     .withColumn("first_submission_date", F.col("first_submission_date").cast("string"))
@@ -147,7 +161,7 @@ else:
     index = vsc.get_index(endpoint_name=endpoint_name, index_name=index_name)
     index.sync()
 
-index.wait_until_ready(verbose=True, timeout=7200)
+index.wait_until_ready(verbose=True, timeout=datetime.timedelta(seconds=7200))
 
 # COMMAND ----------
 

@@ -8,10 +8,12 @@
 # MAGIC The run fits a **time budget** (default 150 minutes of embedding):
 # MAGIC
 # MAGIC 1. A calibration batch of the newest papers measures real throughput on this compute.
-# MAGIC 2. The notebook takes as many of the next newest papers as fit in the remaining
-# MAGIC    budget, with a 10% safety margin.
-# MAGIC 3. A hard deadline in the UDF stops embedding when the budget runs out. Papers
-# MAGIC    it skips stay in the queue for the next run.
+# MAGIC 2. The rest of the budget runs in **chunks of about 10 minutes**, newest papers
+# MAGIC    first. Each chunk is sized from the last measured rate with a 10% margin and
+# MAGIC    is validated and saved before the next starts, so a cancel or a compute
+# MAGIC    limit loses at most one chunk.
+# MAGIC 3. A hard deadline in the UDF ends each chunk after 10 minutes at most and the
+# MAGIC    run at the budget. Papers it skips stay in the queue for the next chunk or run.
 # MAGIC
 # MAGIC To save time, the model reads at most `MAX_CHARS` characters per paper (the title
 # MAGIC and the start of the abstract, cut at a word boundary), and texts are batched
@@ -60,7 +62,8 @@ MODEL_NAME = "BAAI/bge-small-en-v1.5"
 EMBEDDING_DIM = 384
 MAX_CHARS = 1_200            # about 250-300 tokens: the title and the start of the abstract
 CALIBRATION_PAPERS = 3_000   # first batch, used to measure throughput
-SAFETY_MARGIN = 0.9          # plan for 90% of the remaining budget
+CHUNK_MINUTES = 10           # each chunk is saved after at most this long
+SAFETY_MARGIN = 0.9          # size each chunk for 90% of its time
 PARTITIONS = 64              # embedding tasks; Spark runs as many at once as there are cores
 ENCODE_BATCH = 64            # texts per ONNX call; similar lengths after sorting
 
@@ -222,29 +225,46 @@ def embed_and_merge(papers, limit, deadline):
 
     skipped = checks.rows - checks.embedded
     print(
-        f"Embedded {checks.embedded:,} papers in {elapsed / 60:.1f} min"
-        + (f"; {skipped:,} skipped at the deadline." if skipped else ".")
+        f"Saved {checks.embedded:,} papers embedded in {elapsed / 60:.1f} min"
+        + (f"; {skipped:,} skipped at the deadline stay queued." if skipped else ".")
     )
-    return checks.embedded, elapsed
+    return checks.embedded, checks.rows, elapsed
 
 
 run_started = time.time()
 deadline = run_started + budget_minutes * 60
 
-calibrated, calibration_seconds = embed_and_merge(todo(), CALIBRATION_PAPERS, deadline)
+calibrated, _, calibration_seconds = embed_and_merge(todo(), CALIBRATION_PAPERS, deadline)
 rate = calibrated / calibration_seconds if calibrated else 0
-print(f"Calibration: {rate:,.1f} papers per second on this compute.")
-
-remaining_seconds = deadline - time.time()
-capacity = int(rate * remaining_seconds * SAFETY_MARGIN)
 queued = todo().count()
 print(
-    f"{queued:,} papers still to embed. The remaining {remaining_seconds / 60:.0f} min fit about "
-    f"{capacity:,}. The whole queue would need {queued / rate / 60:.0f} min." if rate else ""
+    f"Calibration: {rate:,.1f} papers per second. {queued:,} papers still to embed"
+    + (f", about {queued / rate / 60:.0f} min at this rate." if rate else ".")
 )
 
-if capacity > 0 and queued:
-    embed_and_merge(todo(), capacity, deadline)
+# Chunks of about CHUNK_MINUTES, newest papers first. Each chunk is saved before
+# the next starts, so a cancel or a compute limit loses at most one chunk. The
+# rate is re-measured after every chunk, so the next chunk size adapts.
+chunk = 0
+while rate and queued:
+    remaining_seconds = deadline - time.time()
+    if remaining_seconds < 60:
+        break
+    chunk_seconds = min(CHUNK_MINUTES * 60, remaining_seconds)
+    size = int(rate * chunk_seconds * SAFETY_MARGIN)
+    if size < 1:
+        break
+    chunk += 1
+    print(f"Chunk {chunk}: up to {size:,} papers, saved after at most {chunk_seconds / 60:.0f} min.")
+    embedded, selected, elapsed = embed_and_merge(todo(), size, time.time() + chunk_seconds)
+    if not embedded:
+        break
+    rate = embedded / elapsed
+    queued = max(queued - embedded, 0) if selected == size else 0
+    print(
+        f"  {(time.time() - run_started) / 60:.0f} of {budget_minutes:.0f} min used, "
+        f"{rate:,.1f} papers per second, about {queued:,} papers left in scope."
+    )
 
 # COMMAND ----------
 

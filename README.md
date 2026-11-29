@@ -259,8 +259,8 @@ arXiv has no author IDs. `author_key` is the lower-cased name with punctuation a
 Optimizations that keep the run within the budget:
 
 1. **Calibration:** the newest 3,000 papers are embedded first to measure throughput on the current compute.
-2. **Fit to budget:** the next newest papers that fit in 90% of the remaining time are embedded. Recent papers come first.
-3. **Hard deadline:** after the budget runs out, the UDF returns `NULL` instead of embedding. Those papers are not merged and stay queued for the next run.
+2. **10-minute chunks:** the rest of the budget runs in chunks, newest papers first. Each chunk is sized for 90% of 10 minutes at the last measured rate, then validated and merged before the next chunk starts. A cancel or a compute limit loses at most the chunk in progress, and the rate is re-measured after every chunk.
+3. **Hard deadline:** when a chunk reaches 10 minutes or the run reaches the budget, the UDF returns `NULL` instead of embedding. Those papers are not merged and stay queued for the next chunk or run.
 4. **Shorter input:** the model reads at most 1,200 characters (about 250–300 tokens): the title and the start of the abstract, cut at a word boundary. Shorter input makes each text much cheaper to embed, with little loss for retrieval.
 5. **Length-sorted batches:** rows are sorted by length within each partition so batches of 64 have similar lengths and little padding.
 
