@@ -122,7 +122,10 @@ tables = {
 
 for name, (frame, _, _) in tables.items():
     target = f"{silver_schema}.{name}"
-    frame.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(target)
+    writer = frame.write.format("delta").mode("overwrite").option("overwriteSchema", "true")
+    if name == "papers":
+        writer = writer.partitionBy("first_submission_year")
+    writer.saveAsTable(target)
     print(f"Saved {target}")
 
 # COMMAND ----------
