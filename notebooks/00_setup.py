@@ -23,6 +23,8 @@ spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog_sql}.bronze").show()
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog_sql}.silver").show()
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog_sql}.gold").show()
 spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog_sql}.bronze.raw_files").show()
+# Holds the saved arXiv taxonomy page (03) and the embedding model cache (05).
+spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog_sql}.silver.silver_exports").show()
 
 upload_path = f"/Volumes/{catalog}/bronze/raw_files/arxiv/v313"
 dbutils.fs.mkdirs(upload_path)

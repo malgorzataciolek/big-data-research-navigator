@@ -3,12 +3,23 @@
 # MAGIC # Load arXiv v313 into Bronze
 # MAGIC Run the first Python cell on Serverless and enter the catalog used in
 # MAGIC `00_setup.py`. Upload `data/archive.zip` before running the remaining cells.
+# MAGIC
+# MAGIC `bronze.raw_arxiv_papers` is partitioned by `_dataset_version`, one partition per
+# MAGIC delivered snapshot (batch). A load replaces only its own batch partition, so
+# MAGIC reloading v313 is idempotent and a later snapshot would land next to it.
+# MAGIC
+# MAGIC The ZIP member is one compressed stream, which cannot be split across Spark
+# MAGIC workers, so the driver unpacks it to a staging file first. Spark then reads the
+# MAGIC staged JSON Lines in parallel. A production feed would land splittable files
+# MAGIC (for example many JSON Lines parts) so this step is distributed too.
 
 # COMMAND ----------
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
+
+from pyspark.sql import functions as F
 
 dbutils.widgets.text("catalog", "", "Project catalog")
 
@@ -20,7 +31,8 @@ if not catalog or "/" in catalog or catalog.lower() == "hive_metastore":
 
 catalog_sql = "`" + catalog.replace("`", "``") + "`"
 archive_path = Path(f"/Volumes/{catalog}/bronze/raw_files/arxiv/v313/archive.zip")
-target_table = f"{catalog_sql}.bronze.raw_arxiv_papers_v313"
+target_table = f"{catalog_sql}.bronze.raw_arxiv_papers"
+dataset_version = 313
 if archive_path.stat().st_size != 1_898_951_069:
     raise ValueError(f"The upload at {archive_path} does not match the v313 archive size.")
 
@@ -69,7 +81,7 @@ with ZipFile(archive_path) as archive, TemporaryDirectory(
         """
         SELECT *,
                :archive_path AS _source_file,
-               313 AS _dataset_version,
+               CAST(:dataset_version AS INT) AS _dataset_version,
                current_timestamp() AS _ingested_at
         FROM read_files(
             :file_path,
@@ -84,21 +96,19 @@ with ZipFile(archive_path) as archive, TemporaryDirectory(
             "archive_path": str(archive_path),
             "file_path": str(staged_file),
             "source_schema": source_schema,
+            "dataset_version": dataset_version,
         },
     )
 
-    bronze.createOrReplaceTempView("arxiv_v313_input")
-    try:
-        spark.sql(f"""
-            CREATE OR REPLACE TABLE {target_table}
-            USING DELTA AS SELECT * FROM arxiv_v313_input
-        """).show()
-    finally:
-        spark.catalog.dropTempView("arxiv_v313_input")
+    # Replace only this batch's partition; other snapshots stay untouched.
+    writer = bronze.write.format("delta").mode("overwrite").partitionBy("_dataset_version")
+    if spark.catalog.tableExists(target_table):
+        writer = writer.option("replaceWhere", f"_dataset_version = {dataset_version}")
+    writer.saveAsTable(target_table)
 
 # COMMAND ----------
 
-stored = spark.table(target_table)
+stored = spark.table(target_table).where(F.col("_dataset_version") == dataset_version)
 stored_rows = stored.count()
 if stored_rows != expected_records:
     raise ValueError(f"Expected {expected_records:,} records, found {stored_rows:,} in {target_table}.")

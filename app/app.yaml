@@ -1,0 +1,10 @@
+command: ["streamlit", "run", "app.py"]
+
+env:
+  # The SQL warehouse is added to the app as a resource with the key "sql-warehouse".
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: sql-warehouse
+  - name: RESEARCH_NAVIGATOR_CATALOG
+    value: workspace
+  - name: RESEARCH_NAVIGATOR_ENDPOINT
+    value: research-navigator

@@ -1,5 +1,6 @@
 streamlit==1.39.0
 databricks-sql-connector==3.4.0
+databricks-sdk==0.38.0
 databricks-vectorsearch==0.40
 fastembed==0.5.1
 pandas>=2.0

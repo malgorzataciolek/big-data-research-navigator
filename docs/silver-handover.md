@@ -1,6 +1,6 @@
 # arXiv v313 Silver handover
 
-Run `notebooks/03_silver_and_quality.py` on Databricks Serverless, using the same **Project catalog** as Bronze. The notebook reads `bronze.raw_arxiv_papers_v313`, validates the input, then replaces the three managed Delta tables in `silver`. Use the tables after the final `Silver quality checks passed` message. If a run is interrupted, rerun the notebook against the same Bronze snapshot before handing off the tables.
+Run `notebooks/03_silver_and_quality.py` on Databricks Serverless, using the same **Project catalog** as Bronze. The notebook reads the v313 batch partition of `bronze.raw_arxiv_papers`, validates the input, then writes the three managed Delta tables in `silver`, partitioned by `first_submission_year`. Use the tables after the final `Silver quality checks passed` message. If a run is interrupted, rerun the notebook against the same Bronze snapshot before handing off the tables.
 
 ## `silver.papers`
 

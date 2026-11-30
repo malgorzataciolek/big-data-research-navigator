@@ -17,7 +17,8 @@ if not catalog or "/" in catalog or catalog.lower() == "hive_metastore":
     raise ValueError("Set Project catalog to the catalog used in 01_bronze.py.")
 
 catalog_sql = "`" + catalog.replace("`", "``") + "`"
-bronze = spark.table(f"{catalog_sql}.bronze.raw_arxiv_papers_v313")
+# One batch partition of Bronze: the v313 snapshot.
+bronze = spark.table(f"{catalog_sql}.bronze.raw_arxiv_papers").where(F.col("_dataset_version") == 313)
 bronze.printSchema()
 
 # COMMAND ----------
